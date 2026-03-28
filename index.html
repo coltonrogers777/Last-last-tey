@@ -1,0 +1,225 @@
+   b<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+
+<title>Circle Trace Fixed</title>
+
+<style>
+body {
+    font-family: -apple-system, sans-serif;
+    text-align: center;
+    background: #f2f2f7;
+    margin: 0;
+    padding: 10px;
+}
+
+canvas {
+    width: 90%;
+    max-width: 350px;
+    margin-top: 20px;
+    touch-action: none;
+}
+
+#result {
+    font-size: 22px;
+    margin-top: 15px;
+    font-weight: bold;
+}
+
+button {
+    padding: 12px;
+    margin-top: 10px;
+    width: 80%;
+    max-width: 300px;
+    font-size: 16px;
+    border-radius: 10px;
+    border: none;
+    background: #007aff;
+    color: white;
+}
+</style>
+</head>
+
+<body>
+
+<h2>Trace the Circle</h2>
+
+<canvas id="canvas" width="350" height="350"></canvas>
+
+<div id="result">Filled: 0%</div>
+
+<button onclick="reset()">Reset</button>
+
+<script>
+const canvas = document.getElementById("canvas");
+const ctx = canvas.getContext("2d");
+
+// 🔥 IMPORTANT: use actual canvas size (not CSS size)
+let center = { x: canvas.width / 2, y: canvas.height / 2 };
+let radius = 130;
+let tolerance = 25;
+
+let filled = new Array(360).fill(false);
+let isDrawing = false;
+let lastAngle = null;
+
+// ✅ FIX: scale touch coords properly
+function getCanvasCoords(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+
+    return {
+        x: (clientX - rect.left) * scaleX,
+        y: (clientY - rect.top) * scaleY
+    };
+}
+
+// ✅ Correct angle
+function getAngle(x, y) {
+    let dx = x - center.x;
+    let dy = y - center.y;
+
+    let angle = Math.atan2(dy, dx) * 180 / Math.PI;
+
+    // Convert to 0–360 with NO extra rotation
+    return (angle + 360) % 360;
+}
+
+function getDistance(x, y) {
+    let dx = x - center.x;
+    let dy = y - center.y;
+    return Math.sqrt(dx * dx + dy * dy);
+}
+
+function fillBetween(a1, a2) {
+    let diff = Math.abs(a1 - a2);
+
+    if (diff > 180) {
+        if (a1 > a2) a2 += 360;
+        else a1 += 360;
+    }
+
+    let start = Math.min(a1, a2);
+    let end = Math.max(a1, a2);
+
+    for (let i = start; i <= end; i++) {
+        filled[i % 360] = true;
+    }
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // base ring
+    ctx.beginPath();
+    ctx.arc(center.x, center.y, radius, 0, Math.PI * 2);
+    ctx.lineWidth = 14;
+    ctx.strokeStyle = "#ddd";
+    ctx.stroke();
+
+    // filled arcs
+    ctx.strokeStyle = "red";
+    ctx.lineWidth = 14;
+
+    let start = null;
+
+    for (let i = 0; i <= 360; i++) {
+        let curr = filled[i % 360];
+
+        if (curr && start === null) start = i;
+
+        if ((!curr || i === 360) && start !== null) {
+            ctx.beginPath();
+            ctx.arc(center.x, center.y, radius,
+                start * Math.PI / 180,
+                i * Math.PI / 180);
+            ctx.stroke();
+
+            start = null;
+        }
+    }
+
+    updatePercent();
+}
+
+function updatePercent() {
+    let count = filled.filter(v => v).length;
+    let percent = (count / 360) * 100;
+
+    document.getElementById("result").innerText =
+        "Filled: " + percent.toFixed(1) + "%";
+}
+
+function handleInput(clientX, clientY) {
+    const pos = getCanvasCoords(clientX, clientY);
+
+    let dist = getDistance(pos.x, pos.y);
+
+    if (Math.abs(dist - radius) > tolerance) {
+        lastAngle = null;
+        return;
+    }
+
+    let angle = Math.floor(getAngle(pos.x, pos.y));
+
+    if (lastAngle !== null) {
+        fillBetween(lastAngle, angle);
+    }
+
+    filled[angle] = true;
+    lastAngle = angle;
+
+    draw();
+}
+
+// Touch
+canvas.addEventListener("touchstart", (e) => {
+    isDrawing = true;
+    const t = e.touches[0];
+    handleInput(t.clientX, t.clientY);
+});
+
+canvas.addEventListener("touchmove", (e) => {
+    e.preventDefault();
+    if (!isDrawing) return;
+
+    const t = e.touches[0];
+    handleInput(t.clientX, t.clientY);
+});
+
+canvas.addEventListener("touchend", () => {
+    isDrawing = false;
+    lastAngle = null;
+});
+
+// Mouse (testing)
+canvas.addEventListener("mousedown", (e) => {
+    isDrawing = true;
+    handleInput(e.clientX, e.clientY);
+});
+
+canvas.addEventListener("mousemove", (e) => {
+    if (!isDrawing) return;
+    handleInput(e.clientX, e.clientY);
+});
+
+canvas.addEventListener("mouseup", () => {
+    isDrawing = false;
+    lastAngle = null;
+});
+
+function reset() {
+    filled.fill(false);
+    draw();
+}
+
+draw();
+</script>
+
+</body>
+</html>
